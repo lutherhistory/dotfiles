@@ -14,16 +14,22 @@ set smartcase
 set incsearch
 set cinoptions=l1
 set modeline
-set keymap=russian-jcukenwin
-set iminsert=0
-set imsearch=0
 set autoindent
-"set autochdir
+set autochdir
 colorscheme catppuccin
 
 autocmd BufEnter * if &filetype == "go" | setlocal noexpandtab
 autocmd BufNewFile,BufRead ?\+.c3 setf c
 
-map gf :e <cfile><CR>
-"map <leader>D :execute 'normal! a' . strftime('(%Y%m%d-%H%M%S)')<CR>
-map <leader>D :execute 'normal! a' . system('date -u "+(%Y%m%d-%H%M%S)"')<CR>
+nnoremap gf :e <cfile><CR>
+nnoremap <leader>D :execute 'normal! a' . system('date -u "+(%Y%m%d-%H%M%S)"')<CR>
+
+" Use wl-clipboard for system yank and paste in terminal Vim
+if executable('wl-copy') && executable('wl-paste')
+  vnoremap <silent> y y:call system('wl-copy', @")<CR>
+  nnoremap <silent> yy yy:call system('wl-copy', @")<CR>
+  nnoremap <silent> p :let @0 = system('wl-paste --no-newline')<bar>normal! p<CR>
+endif
+
+set clipmethod=wayland
+set clipboard=unnamedplus 

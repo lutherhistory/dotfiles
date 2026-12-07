@@ -1,118 +1,152 @@
-;;; init.el --- Main configuration -*- lexical-binding: t; -*-
+;;; init.el -- Main configuration -*- lexical-binding: t; -*-
 
 ;;; ---------------------------------------------------------------------------
-;;; Custom file
+;;; Custom file settings
 ;;; ---------------------------------------------------------------------------
-;; Keep `custom-set-variables' / `custom-set-faces' out of init.el.
+;; Keep auto-generated customization settings (`custom-set-variables') 
+;; out of your main init file so it stays clean and hand-editable.
 (setq custom-file
       (expand-file-name "custom.el" user-emacs-directory))
 
+;; Load custom.el quietly if it exists, otherwise do nothing.
 (when (file-exists-p custom-file)
   (load custom-file nil 'nomessage))
 
-;;; ---------------------------------------------------------------------------
-;;; Packages
-;;; ---------------------------------------------------------------------------
-;; All package setup (archives, installs, theme, company) lives in packages.el.
-;; It is loaded early so the theme and packages are ready before the rest of
-;; this file runs.
-(load (expand-file-name "packages" user-emacs-directory) nil 'nomessage)
+;;; Initial Default Directory
+(dired "~/Programming")
 
 ;;; ---------------------------------------------------------------------------
-;;; Backup files
+;;; Backup & Autosave management
 ;;; ---------------------------------------------------------------------------
-;; Store all backup files under ~/.config/emacs/backups/ instead of
-;; scattering `foo.txt~' files next to the originals (which pollutes git).
+;; Create dedicated directories once, if they don't exist yet.
+(let ((backup-dir   (expand-file-name "backups"   user-emacs-directory))
+      (autosave-dir (expand-file-name "autosaves" user-emacs-directory)))
+  (unless (file-exists-p backup-dir)   (make-directory backup-dir   t))
+  (unless (file-exists-p autosave-dir) (make-directory autosave-dir t)))
+
+;; --- Backups (`foo.txt~`) ---------------------------------------------------
+;; Store all backup files in ~/.config/emacs/backups/ instead of littering
+;; project directories (keeps git clean).
 (setq backup-directory-alist
-      `(("." . ,(expand-file-name "backups" user-emacs-directory))))
+      `((".*" . ,(expand-file-name "backups" user-emacs-directory))))
 
-;; Copy the file instead of renaming it, so hard links / permissions survive.
+;; Copy files instead of renaming them, preserving hard links and permissions.
 (setq backup-by-copying t)
 
-;; Rotate old backups so they don't pile up forever.
-(setq delete-old-versions t)  ; delete excess old versions automatically
-(setq kept-new-versions 6)    ; keep the 6 newest versions
-(setq kept-old-versions 2)    ; keep the 2 oldest versions
-(setq version-control t)      ; use versioned backup file names
+;; Control how backup versions are rotated and saved:
+(setq delete-old-versions t)    ;; Automatically delete excess old backups
+(setq kept-new-versions 6)      ;; Keep the 6 newest backup versions
+(setq kept-old-versions 2)      ;; Keep the 2 oldest backup versions
+(setq version-control t)        ;; Use version numbers for backup filenames
+
+;; --- Autosaves (`#foo.txt#`) -----------------------------------------------
+;; Store all autosave files in ~/.config/emacs/autosaves/.
+;; The `\\1` captures the original path so autosaves of files with the same
+;; basename in different directories don't collide.
+(setq auto-save-file-name-transforms
+      `((".*" ,(expand-file-name "autosaves/" user-emacs-directory) t)))
+
+;; Also redirect the *index* file Emacs uses to recover autosaves.
+(setq auto-save-list-file-prefix
+      (expand-file-name "autosaves/.saves-" user-emacs-directory))
+
+;; Save an autosave after 5 seconds of idle time (default is 30).
+(setq auto-save-timeout 5)
+
+;; Save an autosave every 200 input events (default is 300).
+(setq auto-save-interval 200)
+
+;; Don't create .#foo.txt lockfiles (collaborative-editing safety net,
+;; but they litter repos and confuse git).
+(setq create-lockfiles nil)
 
 ;;; ---------------------------------------------------------------------------
-;;; Basic appearance
+;;; Theme & UI tweaks
 ;;; ---------------------------------------------------------------------------
-;; Strip the GUI chrome for a cleaner, terminal-like look.
-(menu-bar-mode -1)
+;; Load your preferred color theme.
+(load-theme 'gruber-darker t)
+
+(global-set-key (kbd "C-x g") 'magit-status)
+
+;; Double-check that all GUI chrome elements remain hidden.
 (tool-bar-mode -1)
 (scroll-bar-mode -1)
+(menu-bar-mode -1)
 
-;; Highlight matching parentheses.
+;; Highlight matching opening/closing parentheses `(`, `)`, `{`, `}`.
 (show-paren-mode 1)
 
-;; Skip the splash screen and go straight to the scratch buffer.
+;; Automatically insert closing pairs when typing quotes or brackets.
+(electric-pair-mode 1)
+
+;; Skip the welcome splash screen and open straight to the scratch buffer.
 (setq inhibit-startup-screen t)
 
-;; Set font on the current frame (GUI only). This is a safety net in case
-;; early-init.el didn't apply for some reason.
+;; Safety net: If graphical, ensure the default font is applied.
 (when (display-graphic-p)
   (set-face-attribute 'default nil :font "Iosevka-20"))
 
 ;;; ---------------------------------------------------------------------------
-;;; Editing helpers
+;;; Completion & Navigation helpers
 ;;; ---------------------------------------------------------------------------
-;; Auto-insert matching closing delimiters: { -> }, ( -> ), [ -> ]
-(electric-pair-mode 1)
-
-;;; ---------------------------------------------------------------------------
-;;; Move text
-;;; ---------------------------------------------------------------------------
-;; `move-text' is installed and loaded in packages.el; here we only bind keys.
-;; M-n = move down, M-p = move up (works on the active region or current line).
-(global-set-key (kbd "M-n") 'move-text-down)
-(global-set-key (kbd "M-p") 'move-text-up)
-
-;;; ---------------------------------------------------------------------------
-;;; Ido completion
-;;; ---------------------------------------------------------------------------
-;; Enable Ido for buffer/file switching, and use it everywhere possible.
+;; Enable Ido mode for fast, interactive buffer and file switching.
 (ido-mode 1)
-(ido-everywhere 1)
 
 ;;; ---------------------------------------------------------------------------
-;;; C mode
+;;; Indentation & Programming Defaults
 ;;; ---------------------------------------------------------------------------
-;; 4-space indentation, BSD style by default (Java/AWK keep their own styles).
+;; Configure C/C++ mode indentation styles and offsets.
 (setq-default c-basic-offset 4
               c-default-style '((java-mode . "java")
                                 (awk-mode  . "awk")
-                                (other     . "bsd")))
-
-;; Flip the default comment style on entry to c-mode
-;; (e.g. prefer `//' over `/* */' where the style allows it).
-(add-hook 'c-mode-hook
-          (lambda ()
-            (interactive)
-            (c-toggle-comment-style -1)))
+                                (other     . "bsd")
+                                ))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Line numbers
 ;;; ---------------------------------------------------------------------------
-;; Relative line numbers make Vim-style motions (e.g. `5j') easier.
+;; Enable relative line numbering, which makes Vim-style line jumps easier.
 (setq display-line-numbers-type 'relative)
 (global-display-line-numbers-mode 1)
+
+;; Always show the current cursor line and column number in the mode line.
 (column-number-mode 1)
 
-;;; ---------------------------------------------------------------------------
-;;; Dired
-;;; ---------------------------------------------------------------------------
-(require 'dired-x)
+(add-to-list 'auto-mode-alist '("\\.tsx\\'" . tsx-ts-mode))
 
-;; Hide dotfiles by default (toggle with `M-x dired-omit-mode').
-(setq dired-omit-files
-      (concat dired-omit-files "\\|^\\..+$"))
+(defun duplicate-line-and-newline ()
+  (interactive)
+  (deactivate-mark)
+  (duplicate-line)
+  (next-line))
 
-;; When two dired buffers are open, copy/move targets default to the other one.
-(setq-default dired-dwim-target t)
+(global-set-key (kbd "C-x C-,") 'duplicate-line-and-newline)
 
-;; Human-readable, long listing format.
-(setq dired-listing-switches "-alh")
+(require 'multiple-cursors)
 
-;; Allow dragging files with the mouse between dired buffers.
-(setq dired-mouse-drag-files t)
+(global-set-key (kbd "C-S-c C-S-c") 'mc/edit-lines)
+
+(global-set-key (kbd "C->") 'mc/mark-next-like-this)
+(global-set-key (kbd "C-<") 'mc/mark-previous-like-this)
+(global-set-key (kbd "C-c C-<") 'mc/mark-all-like-this)
+
+(require 'ansi-color)
+
+(defun my-colorize-compilation-buffer ()
+  (let ((inhibit-read-only t))
+    (ansi-color-apply-on-region compilation-filter-start (point))))
+
+(add-hook 'compilation-filter-hook #'my-colorize-compilation-buffer)
+
+;; Use go-ts-mode and display tabs as 4 spaces wide
+(add-to-list 'auto-mode-alist '("\\.go\\'" . go-ts-mode))
+(add-hook 'go-ts-mode-hook (lambda ()
+                             (setq tab-width 4)
+                             (setq go-ts-mode-indent-offset 4)))
+
+;;; Org file
+(setq org-agenda-files '("~/Note/org"))
+(global-set-key (kbd "C-c c") 'org-agenda)
+
+
+;;; init.el ends here
